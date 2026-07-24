@@ -1,3 +1,4 @@
+import './config/bigint'; // BigInt(금액) JSON 직렬화 전역 설정 (import 부작용, 최상단)
 import express, { Application } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -56,6 +57,13 @@ export function createApp(): Application {
   app.use(cookieParser());
   app.use(hpp()); // HTTP Parameter Pollution 방지
   app.use(globalLimiter);
+
+  // 인증 토큰/PII를 담는 API 응답이 브라우저 bfcache·중간 프록시 캐시에 저장되지 않도록 강제.
+  // (OWASP ASVS 3.7/8.3.4, PCI-DSS 계열의 민감데이터 캐시 금지 원칙)
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
 
   // 업로드 파일 정적 제공 (읽기 전용, 실행 방지 헤더)
   app.use(

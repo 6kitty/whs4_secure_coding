@@ -55,7 +55,7 @@ export async function create(
       sellerId,
       title: stripTags(data.title),
       description: stripTags(data.description),
-      price: data.price,
+      price: BigInt(data.price), // 금액 컬럼은 BIGINT
       category: stripTags(data.category),
       imagePath: imagePath ?? null,
     },
@@ -75,14 +75,49 @@ export async function update(id: string, userId: string, data: Record<string, un
   const patch: Prisma.ProductUpdateInput = {};
   if (typeof data.title === 'string') patch.title = stripTags(data.title);
   if (typeof data.description === 'string') patch.description = stripTags(data.description);
-  if (typeof data.price === 'number') patch.price = data.price;
+  if (typeof data.price === 'number') patch.price = BigInt(data.price);
   if (typeof data.category === 'string') patch.category = stripTags(data.category);
   return prisma.product.update({ where: { id }, data: patch });
 }
 
 export async function remove(id: string, userId: string) {
   await assertOwner(id, userId);
-  await prisma.product.delete({ where: { id } });
+  // [보안] Transaction 은 onDelete:Cascade 이므로, 진행 중(REQUESTED) 거래가 있는 상품을
+  // 그대로 삭제하면 에스크로 보유 거래가 함께 삭제되어 구매자 잔액이 환불 없이 소실된다.
+  // → 삭제 전에 하나의 트랜잭션 안에서 (1) 상품 행을 잠가 신규 구매를 차단하고
+  //   (2) 진행 중 거래를 조건부로 환불·취소한 뒤 (3) 삭제한다.
+  await prisma.$transaction(async (tx) => {
+    // 상품 행 잠금 + 판매 불가 전이 → 동시 requestPurchase(ON_SALE→RESERVED)와의 경합 차단
+    await tx.product.update({ where: { id }, data: { status: ProductStatus.BLOCKED } });
+
+    const pending = await tx.transaction.findMany({
+      where: { productId: id, status: 'REQUESTED' },
+      select: { id: true, buyerId: true, amount: true },
+    });
+    for (const t of pending) {
+      // 조건부 전이로 동시 complete/cancel 과의 경합에서 이중 환불 방지
+      const cancelled = await tx.transaction.updateMany({
+        where: { id: t.id, status: 'REQUESTED' },
+        data: { status: 'CANCELLED' },
+      });
+      if (cancelled.count > 0) {
+        const buyer = await tx.user.update({
+          where: { id: t.buyerId },
+          data: { balance: { increment: t.amount } },
+          select: { balance: true },
+        });
+        // 원장: 환불 기록(append-only 감사 추적)
+        await tx.ledgerEntry.create({
+          data: {
+            userId: t.buyerId, delta: t.amount, balanceAfter: buyer.balance,
+            reason: 'REFUND', refType: 'TRANSACTION', refId: t.id,
+          },
+        });
+      }
+    }
+
+    await tx.product.delete({ where: { id } });
+  });
 }
 
 export async function changeStatus(id: string, userId: string, status: ProductStatus) {

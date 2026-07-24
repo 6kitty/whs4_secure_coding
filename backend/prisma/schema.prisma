@@ -36,6 +36,12 @@ enum ReportTargetType {
   PRODUCT
 }
 
+enum LedgerReason {
+  ESCROW_HOLD // 구매 요청 시 구매자 잔액 차감(에스크로 보관)
+  SETTLEMENT  // 거래 완료 시 판매자 정산(입금)
+  REFUND      // 취소/상품삭제 시 구매자 환불(입금)
+}
+
 model User {
   id           String     @id @default(uuid())
   email        String     @unique
@@ -45,7 +51,7 @@ model User {
   role         Role       @default(USER)
   status       UserStatus @default(ACTIVE)
   reportCount  Int        @default(0)
-  balance      Int        @default(1000000) // 내부 가상 잔액(원 단위). 실제 화폐/암호화폐 연동 없음 — 플랫폼 내부 포인트.
+  balance      BigInt     @default(1000000) // 내부 가상 잔액(원 단위). 64비트 BIGINT로 오버플로 방지. 실제 화폐/암호화폐 연동 없음.
   tokenVersion Int        @default(0) // 증가 시 기존 refresh 토큰 전체 무효화 (비번변경/로그아웃-전체)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -54,6 +60,7 @@ model User {
   transactions     Transaction[]
   messages         Message[]
   globalMessages   GlobalMessage[]
+  ledgerEntries    LedgerEntry[]
   reportsMade      Report[]      @relation("ReportsMade")
   reportsReceived  Report[]      @relation("ReportsReceived")
   buyerRooms       ChatRoom[]    @relation("BuyerRooms")
@@ -68,7 +75,7 @@ model Product {
   seller      User          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
   title       String        @db.VarChar(120)
   description String        @db.VarChar(2000)
-  price       Int
+  price       BigInt
   category    String        @db.VarChar(50)
   imagePath   String?
   status      ProductStatus @default(ON_SALE)
@@ -92,7 +99,7 @@ model Transaction {
   buyerId   String
   buyer     User              @relation(fields: [buyerId], references: [id], onDelete: Cascade)
   status    TransactionStatus @default(REQUESTED)
-  amount    Int               @default(0) // 요청 시점 상품 가격 스냅샷(송금액). 이후 가격 변경과 무관하게 고정.
+  amount    BigInt            @default(0) // 요청 시점 상품 가격 스냅샷(송금액). 64비트 BIGINT.
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
@@ -156,4 +163,21 @@ model Report {
   @@unique([reporterId, targetType, targetProductId])
   @@index([targetUserId])
   @@index([targetProductId])
+}
+
+// 잔액 증감 감사 추적용 append-only 원장(모든 송금·정산·환불을 불변 기록).
+// refId는 거래 삭제(cascade) 후에도 이력이 남도록 FK가 아닌 단순 문자열로 보관한다.
+model LedgerEntry {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta        BigInt       // 증감액 (+입금 / -출금)
+  balanceAfter BigInt       // 반영 후 잔액(정산 대조·복구용)
+  reason       LedgerReason
+  refType      String?      // 예: "TRANSACTION"
+  refId        String?      // 관련 거래 id (append-only 보존 목적상 FK로 걸지 않음)
+  createdAt    DateTime     @default(now())
+
+  @@index([userId])
+  @@index([refId])
 }

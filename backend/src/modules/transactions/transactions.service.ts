@@ -30,9 +30,18 @@ export async function requestPurchase(buyerId: string, productId: string) {
     });
     if (charged.count === 0) throw PaymentRequired('Insufficient balance');
 
-    return tx.transaction.create({
+    const buyer = await tx.user.findUnique({ where: { id: buyerId }, select: { balance: true } });
+    const trx = await tx.transaction.create({
       data: { productId, buyerId, amount: product.price },
     });
+    // 원장: 에스크로 선차감 기록(append-only 감사 추적)
+    await tx.ledgerEntry.create({
+      data: {
+        userId: buyerId, delta: -product.price, balanceAfter: buyer!.balance,
+        reason: 'ESCROW_HOLD', refType: 'TRANSACTION', refId: trx.id,
+      },
+    });
+    return trx;
   });
 }
 
@@ -55,7 +64,18 @@ export async function complete(transactionId: string, sellerId: string) {
 
     await tx.product.update({ where: { id: trx.productId }, data: { status: 'SOLD' } });
     // 에스크로 보관 중이던 금액을 판매자에게 정산(요청 시점 스냅샷 금액 — 이후 가격 변경과 무관)
-    await tx.user.update({ where: { id: sellerId }, data: { balance: { increment: trx.amount } } });
+    const seller = await tx.user.update({
+      where: { id: sellerId },
+      data: { balance: { increment: trx.amount } },
+      select: { balance: true },
+    });
+    // 원장: 판매자 정산 기록
+    await tx.ledgerEntry.create({
+      data: {
+        userId: sellerId, delta: trx.amount, balanceAfter: seller.balance,
+        reason: 'SETTLEMENT', refType: 'TRANSACTION', refId: transactionId,
+      },
+    });
 
     return tx.transaction.findUniqueOrThrow({ where: { id: transactionId } });
   });
@@ -76,7 +96,18 @@ export async function cancel(transactionId: string, buyerId: string) {
     if (updated.count === 0) throw Conflict('Transaction not in a cancellable state');
 
     // 에스크로 금액 환불
-    await tx.user.update({ where: { id: buyerId }, data: { balance: { increment: trx.amount } } });
+    const buyer = await tx.user.update({
+      where: { id: buyerId },
+      data: { balance: { increment: trx.amount } },
+      select: { balance: true },
+    });
+    // 원장: 구매자 환불 기록
+    await tx.ledgerEntry.create({
+      data: {
+        userId: buyerId, delta: trx.amount, balanceAfter: buyer.balance,
+        reason: 'REFUND', refType: 'TRANSACTION', refId: transactionId,
+      },
+    });
     // 이 거래로 예약되었던 상품을 다시 판매중으로 전환(다른 경로로 이미 SOLD/BLOCKED 됐다면 건드리지 않음)
     await tx.product.updateMany({
       where: { id: trx.productId, status: 'RESERVED' },

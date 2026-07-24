@@ -20,6 +20,11 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return res.status(400).json({ code: 'INVALID_FILE_TYPE', message: 'Only JPG, PNG, or WebP images are allowed' });
   }
 
+  // 잘못된 JSON 본문(body-parser SyntaxError)은 클라이언트 오류이므로 500이 아닌 400으로 분류
+  if (err instanceof SyntaxError && 'body' in (err as unknown as Record<string, unknown>)) {
+    return res.status(400).json({ code: 'INVALID_JSON', message: 'Malformed JSON body' });
+  }
+
   // 예기치 못한 에러: 서버에만 상세 기록, 클라이언트에는 일반 메시지
   logger.error('Unhandled error', {
     path: req.path,

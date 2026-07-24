@@ -46,8 +46,8 @@ async function main() {
 
   await prisma.product.createMany({
     data: [
-      { sellerId: seller.id, title: '아이폰 13 미개봉', description: '미개봉 새제품입니다.', price: 750000, category: '전자기기' },
-      { sellerId: seller.id, title: '캠핑 의자 2개', description: '거의 새것, 직거래 선호', price: 30000, category: '아웃도어' },
+      { sellerId: seller.id, title: '아이폰 13 미개봉', description: '미개봉 새제품입니다.', price: 750000n, category: '전자기기' },
+      { sellerId: seller.id, title: '캠핑 의자 2개', description: '거의 새것, 직거래 선호', price: 30000n, category: '아웃도어' },
     ],
     skipDuplicates: true,
   });
