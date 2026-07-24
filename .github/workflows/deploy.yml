@@ -73,12 +73,12 @@ jobs:
              source ~/.bashrc; \
              DEPLOY_PATH=${{ secrets.DEPLOY_PATH || '~/whs4_securecoding' }}; \
              cd \$DEPLOY_PATH/backend; \
-             npm ci; \
+             npm ci --include=dev; \
              npx prisma generate; \
              npx prisma migrate deploy; \
              npm run build; \
              cd \$DEPLOY_PATH/frontend; \
-             npm ci; \
+             npm ci --include=dev; \
              npm run build; \
              sudo restorecon -R \$DEPLOY_PATH/frontend/dist; \
              sudo systemctl restart whs4-backend; \
