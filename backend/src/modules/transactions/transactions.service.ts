@@ -125,5 +125,6 @@ export async function myTransactions(userId: string) {
       product: { select: { id: true, title: true, price: true, imagePath: true, sellerId: true } },
     },
     orderBy: { createdAt: 'desc' },
+    take: 100, // 무제한 조회로 인한 메모리/DB 부하 방지(최근 100건)
   });
 }

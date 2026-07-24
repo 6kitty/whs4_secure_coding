@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as controller from './chat.controller';
 import { validate } from '../../middleware/validate';
 import { requireAuth } from '../../middleware/auth';
-import { chatLimiter } from '../../middleware/rateLimit';
+import { chatLimiter, writeLimiter } from '../../middleware/rateLimit';
 import { asyncHandler } from '../../utils/asyncHandler';
 import {
   createRoomSchema, roomIdParam, sendMessageSchema,
@@ -16,7 +16,7 @@ router.get('/global/messages', requireAuth, validate(listGlobalQuery), asyncHand
 router.post('/global/messages', requireAuth, chatLimiter, validate(sendGlobalMessageSchema), asyncHandler(controller.sendGlobalMessage));
 
 router.get('/rooms', requireAuth, asyncHandler(controller.listRooms));
-router.post('/rooms', requireAuth, validate(createRoomSchema), asyncHandler(controller.createRoom));
+router.post('/rooms', requireAuth, writeLimiter, validate(createRoomSchema), asyncHandler(controller.createRoom));
 router.get('/rooms/:id/messages', requireAuth, validate(roomIdParam), asyncHandler(controller.listMessages));
 router.post('/rooms/:id/messages', requireAuth, validate(sendMessageSchema), asyncHandler(controller.sendMessage));
 

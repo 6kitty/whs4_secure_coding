@@ -52,3 +52,16 @@ export const chatLimiter = rateLimit({
   message: { code: 'RATE_LIMITED', message: 'Sending too fast, slow down' },
   store: makeStore('rl:chat:'),
 });
+
+// 리소스 생성(상품/거래/채팅방 등 DB 행이 쌓이는 쓰기): DB 고갈/도배 방지.
+// IP가 아닌 "계정(userId)" 기준으로 제한해 IP를 바꿔가며 한 계정으로 대량 생성하는 것을 차단한다.
+// (requireAuth 이후에 사용해야 req.user가 채워진다.)
+export const writeLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req): string => req.user?.id ?? req.ip ?? 'anonymous',
+  message: { code: 'RATE_LIMITED', message: 'Too many writes, slow down' },
+  store: makeStore('rl:write:'),
+});

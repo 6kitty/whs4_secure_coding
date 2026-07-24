@@ -34,6 +34,7 @@ export async function listRooms(userId: string) {
       seller: { select: { id: true, nickname: true } },
     },
     orderBy: { createdAt: 'desc' },
+    take: 100, // 무제한 조회로 인한 부하 방지(최근 100개 방)
   });
 }
 
