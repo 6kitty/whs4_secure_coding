@@ -1,7 +1,11 @@
+import path from 'path';
+import fs from 'fs';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { stripTags } from '../../utils/sanitize';
 import { NotFound, Forbidden } from '../../utils/httpError';
+
+const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
 
 const LIST_SELECT = {
   id: true, title: true, price: true, category: true, imagePath: true,
@@ -82,6 +86,8 @@ export async function update(id: string, userId: string, data: Record<string, un
 
 export async function remove(id: string, userId: string) {
   await assertOwner(id, userId);
+  // 삭제 후 정리할 업로드 이미지 경로를 미리 확보(디스크 누수 방지)
+  const meta = await prisma.product.findUnique({ where: { id }, select: { imagePath: true } });
   // [보안] Transaction 은 onDelete:Cascade 이므로, 진행 중(REQUESTED) 거래가 있는 상품을
   // 그대로 삭제하면 에스크로 보유 거래가 함께 삭제되어 구매자 잔액이 환불 없이 소실된다.
   // → 삭제 전에 하나의 트랜잭션 안에서 (1) 상품 행을 잠가 신규 구매를 차단하고
@@ -118,6 +124,13 @@ export async function remove(id: string, userId: string) {
 
     await tx.product.delete({ where: { id } });
   });
+
+  // DB 삭제 성공 후 업로드 이미지 파일 정리(디스크 누수 방지).
+  // imagePath는 서버가 생성한 "/uploads/<랜덤>" 형식이지만, basename만 사용해 경로조작 여지를 원천 차단.
+  if (meta?.imagePath) {
+    const filename = path.basename(meta.imagePath);
+    fs.unlink(path.join(UPLOAD_DIR, filename), () => undefined);
+  }
 }
 
 export async function changeStatus(id: string, userId: string, status: ProductStatus) {
