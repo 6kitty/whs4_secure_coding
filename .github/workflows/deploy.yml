@@ -40,6 +40,14 @@ jobs:
             && echo "TCP 22 to \$SSH_HOST: REACHABLE" \
             || echo "TCP 22 to \$SSH_HOST: NOT REACHABLE"
 
+      # 진단용: rsync는 에러를 요약해버려 원인 파악이 어려움. ssh -vvv로 실제
+      # 프로토콜 협상 과정(호스트키, 제안한 키, 서버 응답)을 그대로 확인한다.
+      - name: Debug verbose SSH handshake
+        run: |
+          ssh -vvv -o IdentitiesOnly=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -i ~/.ssh/deploy_key "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            echo CONNECTED 2>&1 || true
+
       # 소스만 서버로 동기화. 앱 시크릿은 서버 ~/.bashrc 에만 존재(.env 사용 안 함).
       - name: Sync source to server
         run: |
