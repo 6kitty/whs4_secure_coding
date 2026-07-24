@@ -84,7 +84,7 @@ jobs:
              sudo systemctl restart whs4-backend; \
              sudo systemctl reload nginx; \
              echo 'waiting for health...'; \
-             curl -fsS --retry 10 --retry-delay 3 http://localhost:10000/api/health && echo ' OK' || (echo 'HEALTH FAILED'; sudo journalctl -u whs4-backend --no-pager -n 50; exit 1)"
+             curl -fsS --retry 10 --retry-delay 3 --retry-connrefused http://localhost:10000/api/health && echo ' OK' || (echo 'HEALTH FAILED'; sudo journalctl -u whs4-backend --no-pager -n 50; exit 1)"
 
       - name: Cleanup key
         if: always()
