@@ -20,8 +20,12 @@ import adminRoutes from './modules/admin/admin.routes';
 export function createApp(): Application {
   const app = express();
 
-  // 프록시 뒤에서 rate-limit이 실제 IP를 인식하도록
-  app.set('trust proxy', 1);
+  // 신뢰 프록시를 루프백/사설 대역으로 한정.
+  // 'trust proxy: 1'은 백엔드에 직접 연결한 공격자가 X-Forwarded-For 를 위조하면
+  // req.ip 가 조작되어 IP당 rate limit(브루트포스 방어)을 우회할 수 있다.
+  // 내부 프록시(nginx/Caddy, 도커 사설망·localhost)만 신뢰하고 외부 직결 클라이언트의
+  // XFF 는 무시하여 실제 소켓 IP로 제한하도록 한다.
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
 
   // 보안 HTTP 헤더 (Clickjacking/XSS 등 완화)
   app.use(

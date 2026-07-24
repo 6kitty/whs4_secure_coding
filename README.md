@@ -179,6 +179,7 @@ npm run typecheck   # 타입 검사
 - 최종 보고서: [`docs/05-report.md`](docs/05-report.md)
 - **레드팀 보안 감사(국내 SW 개발보안 가이드 7유형 매핑 · 취약점 패치)**: [`docs/06-redteam-audit.md`](docs/06-redteam-audit.md)
 - **Assumed Breach 분석 & 오픈소스 하드닝**: [`docs/07-oss-hardening.md`](docs/07-oss-hardening.md)
+- **레드팀 최종 감사(3차 관점·국내+국제 매핑·PoC·패치)**: [`docs/09-redteam-final.md`](docs/09-redteam-final.md)
 - 보안 정책/시크릿 위생: [`SECURITY.md`](SECURITY.md)
 - **GitHub Actions → OCI 배포 가이드**: [`docs/08-deploy-github-actions.md`](docs/08-deploy-github-actions.md)
 
