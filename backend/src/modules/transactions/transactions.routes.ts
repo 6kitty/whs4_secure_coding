@@ -10,5 +10,6 @@ const router = Router();
 router.get('/me', requireAuth, asyncHandler(controller.myTransactions));
 router.post('/', requireAuth, validate(createTransactionSchema), asyncHandler(controller.requestPurchase));
 router.patch('/:id/complete', requireAuth, validate(transactionIdParam), asyncHandler(controller.complete));
+router.patch('/:id/cancel', requireAuth, validate(transactionIdParam), asyncHandler(controller.cancel));
 
 export default router;

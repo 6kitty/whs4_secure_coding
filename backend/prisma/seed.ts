@@ -33,6 +33,17 @@ async function main() {
     },
   });
 
+  // 송금(구매) 기능 데모용 구매자 계정. User.balance 기본값(1,000,000원)을 그대로 사용.
+  await prisma.user.upsert({
+    where: { email: 'buyer@example.com' },
+    update: {},
+    create: {
+      email: 'buyer@example.com',
+      passwordHash: await bcrypt.hash(userPassword, rounds),
+      nickname: 'buyer01',
+    },
+  });
+
   await prisma.product.createMany({
     data: [
       { sellerId: seller.id, title: '아이폰 13 미개봉', description: '미개봉 새제품입니다.', price: 750000, category: '전자기기' },

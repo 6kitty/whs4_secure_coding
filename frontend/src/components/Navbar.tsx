@@ -19,6 +19,8 @@ export default function Navbar() {
             <>
               <Link to="/products/new" className="hover:text-indigo-600">상품등록</Link>
               <Link to="/chat" className="hover:text-indigo-600">채팅</Link>
+              <Link to="/open-chat" className="hover:text-indigo-600">오픈채팅</Link>
+              <Link to="/transactions" className="hover:text-indigo-600">거래내역</Link>
               <Link to="/mypage" className="hover:text-indigo-600">마이페이지</Link>
               {user.role === 'ADMIN' && <Link to="/admin" className="text-rose-600">관리자</Link>}
               <button onClick={handleLogout} className="text-gray-500 hover:text-gray-800">로그아웃</button>

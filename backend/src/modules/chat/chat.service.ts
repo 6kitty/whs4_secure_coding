@@ -54,3 +54,29 @@ export async function sendMessage(roomId: string, userId: string, content: strin
     select: { id: true, senderId: true, content: true, createdAt: true },
   });
 }
+
+// 전체(오픈) 채팅 — 별도 방 개념 없이 로그인한 모든 사용자가 공유하는 단일 스트림.
+// 휴면(DORMANT) 사용자는 로그인/세션 갱신이 막혀 있어 유효한 Access 토큰을 새로 발급받지 못하므로
+// requireAuth를 통과한 시점에 이미 활동 계정임이 보장된다(악성 유저 필터링과 연계).
+export async function listGlobalMessages(before: Date | undefined, limit: number) {
+  const messages = await prisma.globalMessage.findMany({
+    where: before ? { createdAt: { lt: before } } : undefined,
+    select: {
+      id: true, content: true, createdAt: true,
+      sender: { select: { id: true, nickname: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+  return messages.reverse(); // 화면 표시는 오래된 → 최신 순
+}
+
+export async function sendGlobalMessage(userId: string, content: string) {
+  return prisma.globalMessage.create({
+    data: { senderId: userId, content: stripTags(content) },
+    select: {
+      id: true, content: true, createdAt: true,
+      sender: { select: { id: true, nickname: true } },
+    },
+  });
+}

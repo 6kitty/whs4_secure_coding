@@ -1,5 +1,5 @@
 import { prisma } from '../../config/prisma';
-import { NotFound, Forbidden, BadRequest, Conflict } from '../../utils/httpError';
+import { NotFound, Forbidden, BadRequest, Conflict, PaymentRequired } from '../../utils/httpError';
 
 export async function requestPurchase(buyerId: string, productId: string) {
   // 검증과 상태 전이를 하나의 트랜잭션 안에서 수행해 TOCTOU(확인-사용 시점 차이) 경합을 제거.
@@ -22,7 +22,17 @@ export async function requestPurchase(buyerId: string, productId: string) {
     });
     if (reserved.count === 0) throw Conflict('Product is not available');
 
-    return tx.transaction.create({ data: { productId, buyerId } });
+    // 송금(에스크로): 구매자 잔액에서 상품가를 선차감해 보관. 잔액 부족 시 0건 갱신으로 감지(이중 송금/음수잔액 방지).
+    // gte 조건부 원자적 갱신이므로 동시 요청이 몰려도 잔액이 음수로 내려가지 않는다.
+    const charged = await tx.user.updateMany({
+      where: { id: buyerId, balance: { gte: product.price } },
+      data: { balance: { decrement: product.price } },
+    });
+    if (charged.count === 0) throw PaymentRequired('Insufficient balance');
+
+    return tx.transaction.create({
+      data: { productId, buyerId, amount: product.price },
+    });
   });
 }
 
@@ -34,14 +44,46 @@ export async function complete(transactionId: string, sellerId: string) {
   if (!trx) throw NotFound('Transaction not found');
   // 판매자만 거래 완료 처리 가능
   if (trx.product.sellerId !== sellerId) throw Forbidden('Only the seller can complete');
-  if (trx.status !== 'REQUESTED') throw Conflict('Transaction not in a completable state');
 
   return prisma.$transaction(async (tx) => {
-    const updated = await tx.transaction.update({
-      where: { id: transactionId }, data: { status: 'COMPLETED' },
+    // REQUESTED 상태에서만 COMPLETED로 조건부 전이 → 동시 완료 요청으로 인한 이중 정산(중복 송금) 방지
+    const updated = await tx.transaction.updateMany({
+      where: { id: transactionId, status: 'REQUESTED' },
+      data: { status: 'COMPLETED' },
     });
+    if (updated.count === 0) throw Conflict('Transaction not in a completable state');
+
     await tx.product.update({ where: { id: trx.productId }, data: { status: 'SOLD' } });
-    return updated;
+    // 에스크로 보관 중이던 금액을 판매자에게 정산(요청 시점 스냅샷 금액 — 이후 가격 변경과 무관)
+    await tx.user.update({ where: { id: sellerId }, data: { balance: { increment: trx.amount } } });
+
+    return tx.transaction.findUniqueOrThrow({ where: { id: transactionId } });
+  });
+}
+
+export async function cancel(transactionId: string, buyerId: string) {
+  const trx = await prisma.transaction.findUnique({ where: { id: transactionId } });
+  if (!trx) throw NotFound('Transaction not found');
+  // 구매를 요청한 본인만 취소 가능(IDOR 방어)
+  if (trx.buyerId !== buyerId) throw Forbidden('Only the requester can cancel');
+
+  return prisma.$transaction(async (tx) => {
+    // REQUESTED 상태에서만 CANCELLED로 조건부 전이 → 완료 처리와의 경합에서 이중 환불 방지
+    const updated = await tx.transaction.updateMany({
+      where: { id: transactionId, status: 'REQUESTED' },
+      data: { status: 'CANCELLED' },
+    });
+    if (updated.count === 0) throw Conflict('Transaction not in a cancellable state');
+
+    // 에스크로 금액 환불
+    await tx.user.update({ where: { id: buyerId }, data: { balance: { increment: trx.amount } } });
+    // 이 거래로 예약되었던 상품을 다시 판매중으로 전환(다른 경로로 이미 SOLD/BLOCKED 됐다면 건드리지 않음)
+    await tx.product.updateMany({
+      where: { id: trx.productId, status: 'RESERVED' },
+      data: { status: 'ON_SALE' },
+    });
+
+    return tx.transaction.findUniqueOrThrow({ where: { id: transactionId } });
   });
 }
 

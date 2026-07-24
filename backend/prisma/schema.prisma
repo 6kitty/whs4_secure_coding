@@ -45,6 +45,7 @@ model User {
   role         Role       @default(USER)
   status       UserStatus @default(ACTIVE)
   reportCount  Int        @default(0)
+  balance      Int        @default(1000000) // 내부 가상 잔액(원 단위). 실제 화폐/암호화폐 연동 없음 — 플랫폼 내부 포인트.
   tokenVersion Int        @default(0) // 증가 시 기존 refresh 토큰 전체 무효화 (비번변경/로그아웃-전체)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -52,6 +53,7 @@ model User {
   products         Product[]
   transactions     Transaction[]
   messages         Message[]
+  globalMessages   GlobalMessage[]
   reportsMade      Report[]      @relation("ReportsMade")
   reportsReceived  Report[]      @relation("ReportsReceived")
   buyerRooms       ChatRoom[]    @relation("BuyerRooms")
@@ -90,6 +92,7 @@ model Transaction {
   buyerId   String
   buyer     User              @relation(fields: [buyerId], references: [id], onDelete: Cascade)
   status    TransactionStatus @default(REQUESTED)
+  amount    Int               @default(0) // 요청 시점 상품 가격 스냅샷(송금액). 이후 가격 변경과 무관하게 고정.
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
 
@@ -124,6 +127,17 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([roomId])
+}
+
+// 전체(오픈) 채팅 — 로그인한 모든 사용자가 참여하는 단일 공개 채팅방(방 개념 없이 단일 스트림).
+model GlobalMessage {
+  id        String   @id @default(uuid())
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content   String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model Report {

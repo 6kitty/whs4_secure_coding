@@ -8,7 +8,7 @@ const PUBLIC_SELECT = { id: true, nickname: true, bio: true, createdAt: true };
 export async function getMe(userId: string) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, nickname: true, bio: true, role: true, status: true, createdAt: true },
+    select: { id: true, email: true, nickname: true, bio: true, role: true, status: true, balance: true, createdAt: true },
   });
   if (!user) throw NotFound('User not found');
   return user;

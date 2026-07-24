@@ -42,3 +42,13 @@ export const sensitiveLimiter = rateLimit({
   message: { code: 'RATE_LIMITED', message: 'Too many requests, try again later' },
   store: makeStore('rl:sensitive:'),
 });
+
+// 전체 채팅 전송: 스팸/도배 방지(1인당 분당 제한)
+export const chatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { code: 'RATE_LIMITED', message: 'Sending too fast, slow down' },
+  store: makeStore('rl:chat:'),
+});

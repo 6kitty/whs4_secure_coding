@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { apiError } from '../lib/format';
+import { apiError, formatPrice } from '../lib/format';
 import type { User } from '../types';
 
 export default function MyPage() {
@@ -41,7 +41,10 @@ export default function MyPage() {
     <div className="max-w-lg mx-auto space-y-6">
       <div className="bg-white p-6 rounded-lg border">
         <h1 className="text-xl font-bold mb-1">마이페이지</h1>
-        <p className="text-sm text-gray-500 mb-4">{me.email}</p>
+        <p className="text-sm text-gray-500 mb-1">{me.email}</p>
+        <p className="text-sm text-gray-500 mb-4">
+          잔액: <span className="font-semibold text-gray-900">{formatPrice(me.balance ?? 0)}</span>
+        </p>
         {msg && <p className="text-sm text-indigo-600 mb-3">{msg}</p>}
         <form onSubmit={saveProfile} className="space-y-3">
           <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20}

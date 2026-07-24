@@ -1,12 +1,16 @@
+import http from 'http';
 import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 import { prisma } from './config/prisma';
 import { redis } from './config/redis';
+import { initSocketServer } from './realtime/io';
 
 const app = createApp();
+const httpServer = http.createServer(app);
+initSocketServer(httpServer);
 
-const server = app.listen(env.PORT, () => {
+const server = httpServer.listen(env.PORT, () => {
   logger.info(`API listening on port ${env.PORT}`, { env: env.NODE_ENV });
 });
 

@@ -7,7 +7,27 @@ export interface User {
   nickname: string;
   bio?: string | null;
   role?: Role;
+  balance?: number;
   createdAt?: string;
+}
+
+export type TransactionStatus = 'REQUESTED' | 'COMPLETED' | 'CANCELLED';
+
+export interface Transaction {
+  id: string;
+  status: TransactionStatus;
+  amount: number;
+  buyerId: string;
+  productId: string;
+  createdAt: string;
+  product: { id: string; title: string; price: number; imagePath?: string | null; sellerId: string };
+}
+
+export interface GlobalMessage {
+  id: string;
+  content: string;
+  createdAt: string;
+  sender: { id: string; nickname: string };
 }
 
 export interface Product {

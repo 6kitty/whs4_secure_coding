@@ -25,6 +25,10 @@
     handle /uploads/* {
         reverse_proxy backend:10000
     }
+    # Socket.IO(전체 채팅 실시간 push). Caddy는 Connection:Upgrade 헤더를 자동으로 처리한다.
+    handle /socket.io/* {
+        reverse_proxy backend:10000
+    }
     # 그 외 → 프론트엔드(정적)
     handle {
         reverse_proxy frontend:10001
