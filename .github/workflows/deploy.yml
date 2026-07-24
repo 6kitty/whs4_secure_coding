@@ -30,6 +30,9 @@ jobs:
           # 올바른 값으로 등록됐는지 확인한다.
           echo "loaded key line count: $(wc -l < ~/.ssh/deploy_key)"
           ssh-keygen -lf ~/.ssh/deploy_key || echo "!! could not parse SSH_PRIVATE_KEY as a valid key !!"
+          # 진단용: 실제 접속 대상(호스트/유저)만 출력 — 둘 다 비밀값이 아님(IP/계정명).
+          echo "target: [${{ secrets.SSH_USER }}]@[${{ secrets.SSH_HOST }}]"
+          echo "known_hosts content:"; cat ~/.ssh/known_hosts
 
       # 소스만 서버로 동기화. 앱 시크릿은 서버 ~/.bashrc 에만 존재(.env 사용 안 함).
       - name: Sync source to server
