@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+# build output
+dist/
+build/
+# env & secrets
+.env
+*.env
+!.env.example
+!backend/.env.example
+# TLS certificates / private keys (절대 커밋 금지)
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+reverse-proxy/certs/
+reverse-proxy/data/
+# secret scan / local caches
+.gitleaks-report.json
+# uploads (런타임 생성 이미지)
+backend/uploads/*
+!backend/uploads/.gitkeep
+# logs
+*.log
+npm-debug.log*
+# os / editor
+.DS_Store
+.vscode/
+.idea/
+# prisma
+backend/prisma/*.db

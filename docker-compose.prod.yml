@@ -1,0 +1,29 @@
+# 운영용 오버레이: TLS 종단(Caddy) 추가 및 앱 포트 외부 미노출.
+# 사용: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - frontend
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./reverse-proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./reverse-proxy/data:/data      # 인증서 저장(볼륨, git 제외)
+      - ./reverse-proxy/config:/config
+
+  # 운영에서는 앱 포트를 외부로 노출하지 않고 Caddy 뒤에만 둔다.
+  backend:
+    ports: []
+    environment:
+      NODE_ENV: production
+      CORS_ORIGIN: https://${DOMAIN}
+
+  frontend:
+    ports: []

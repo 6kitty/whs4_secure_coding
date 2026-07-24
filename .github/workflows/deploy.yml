@@ -1,0 +1,68 @@
+name: Deploy to OCI
+
+# main 브랜치 push 시(또는 수동 실행) 서버로 배포
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+# 동시 배포 방지(겹치면 대기)
+concurrency:
+  group: deploy-oci
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup SSH (GitHub 전용 배포 키)
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      # 소스만 서버로 동기화. 앱 시크릿은 서버 ~/.bashrc 에만 존재(.env 사용 안 함).
+      - name: Sync source to server
+        run: |
+          rsync -az --delete \
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude 'dist' \
+            --exclude 'build' \
+            --exclude '.env' \
+            --exclude '*.env' \
+            --exclude 'backend/uploads' \
+            --exclude 'reverse-proxy' \
+            -e "ssh -i ~/.ssh/deploy_key -o UserKnownHostsFile=~/.ssh/known_hosts" \
+            ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_PATH || '~/whs4_securecoding' }}/"
+
+      # 서버에서 빌드 + systemd/nginx 재기동 + 헬스체크.
+      # DB/Redis는 서버 로컬(native) 설치, 앱 시크릿은 서버 ~/.bashrc 에서 source (.env 미사용).
+      - name: Build & run on server
+        run: |
+          ssh -i ~/.ssh/deploy_key -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "set -e; \
+             source ~/.bashrc; \
+             DEPLOY_PATH=${{ secrets.DEPLOY_PATH || '~/whs4_securecoding' }}; \
+             cd \$DEPLOY_PATH/backend; \
+             npm ci; \
+             npx prisma generate; \
+             npx prisma migrate deploy; \
+             npm run build; \
+             cd \$DEPLOY_PATH/frontend; \
+             npm ci; \
+             npm run build; \
+             sudo restorecon -R \$DEPLOY_PATH/frontend/dist; \
+             sudo systemctl restart whs4-backend; \
+             sudo systemctl reload nginx; \
+             echo 'waiting for health...'; \
+             curl -fsS --retry 10 --retry-delay 3 http://localhost:10000/api/health && echo ' OK' || (echo 'HEALTH FAILED'; sudo journalctl -u whs4-backend --no-pager -n 50; exit 1)"
+
+      - name: Cleanup key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

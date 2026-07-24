@@ -1,0 +1,145 @@
+// Prisma schema — Secure second-hand shopping platform
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  DORMANT // 신고 누적 휴면
+}
+
+enum ProductStatus {
+  ON_SALE
+  RESERVED
+  SOLD
+  BLOCKED // 신고 누적 차단
+}
+
+enum TransactionStatus {
+  REQUESTED
+  COMPLETED
+  CANCELLED
+}
+
+enum ReportTargetType {
+  USER
+  PRODUCT
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  nickname     String
+  bio          String?    @db.VarChar(500)
+  role         Role       @default(USER)
+  status       UserStatus @default(ACTIVE)
+  reportCount  Int        @default(0)
+  tokenVersion Int        @default(0) // 증가 시 기존 refresh 토큰 전체 무효화 (비번변경/로그아웃-전체)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  products         Product[]
+  transactions     Transaction[]
+  messages         Message[]
+  reportsMade      Report[]      @relation("ReportsMade")
+  reportsReceived  Report[]      @relation("ReportsReceived")
+  buyerRooms       ChatRoom[]    @relation("BuyerRooms")
+  sellerRooms      ChatRoom[]    @relation("SellerRooms")
+
+  @@index([status])
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  sellerId    String
+  seller      User          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  title       String        @db.VarChar(120)
+  description String        @db.VarChar(2000)
+  price       Int
+  category    String        @db.VarChar(50)
+  imagePath   String?
+  status      ProductStatus @default(ON_SALE)
+  reportCount Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  transactions Transaction[]
+  chatRooms    ChatRoom[]
+  reports      Report[]
+
+  @@index([sellerId])
+  @@index([status])
+  @@index([category])
+}
+
+model Transaction {
+  id        String            @id @default(uuid())
+  productId String
+  product   Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User              @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  status    TransactionStatus @default(REQUESTED)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([productId])
+  @@index([buyerId])
+}
+
+model ChatRoom {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User     @relation("BuyerRooms", fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId  String
+  seller    User     @relation("SellerRooms", fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  messages Message[]
+
+  @@unique([productId, buyerId]) // 상품·구매자당 채팅방 1개
+  @@index([buyerId])
+  @@index([sellerId])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content   String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+
+  @@index([roomId])
+}
+
+model Report {
+  id              String           @id @default(uuid())
+  reporterId      String
+  reporter        User             @relation("ReportsMade", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType      ReportTargetType
+  targetUserId    String?
+  targetUser      User?            @relation("ReportsReceived", fields: [targetUserId], references: [id], onDelete: Cascade)
+  targetProductId String?
+  targetProduct   Product?         @relation(fields: [targetProductId], references: [id], onDelete: Cascade)
+  reason          String           @db.VarChar(500)
+  createdAt       DateTime         @default(now())
+
+  @@unique([reporterId, targetType, targetUserId])
+  @@unique([reporterId, targetType, targetProductId])
+  @@index([targetUserId])
+  @@index([targetProductId])
+}
